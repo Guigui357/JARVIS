@@ -23,6 +23,6 @@ if errorlevel 1 (
 
 if not exist "jarvis.env" copy "jarvis.env.example" "jarvis.env" >nul
 
-python jarvis.py
+python jarvis_plus.py
 if errorlevel 1 pause
 endlocal

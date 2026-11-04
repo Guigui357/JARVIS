@@ -27,4 +27,4 @@ python -m pip install --quiet -r requirements.txt
 
 [ -f jarvis.env ] || cp jarvis.env.example jarvis.env
 
-exec python jarvis.py
+exec python jarvis_plus.py

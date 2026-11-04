@@ -2,7 +2,8 @@
 
 Assistente pessoal local em um único arquivo (`jarvis.py`): interface Arc Reactor / Cyberpunk em
 CustomTkinter, telemetria em tempo real, Gemini com *function calling* autônomo, controle do PC e
-automação residencial via Home Assistant.
+automação residencial via Home Assistant. Os lançadores iniciam `jarvis_plus.py`, que adiciona memória local,
+palavra de ativação opcional e confirmações reforçadas; `python jarvis.py` continua disponível sem essas extensões.
 
 ## Recursos
 
@@ -12,33 +13,32 @@ automação residencial via Home Assistant.
   em estilo de conversa com ícones e cores por origem.
 - **Cérebro**: Gemini (`google-generativeai`) com persona britânica ("Senhor"/"Chefe") e 27 ferramentas
   encadeadas de forma autônoma pelo modelo.
+- **Memória local explícita** (`jarvis_plus.py`): `/lembrar texto`, `/memoria`, `/esquecer N` e `/esquecer tudo`.
+  Nada é memorizado automaticamente. Itens ficam em `~/.jarvis/memoria.json` com permissões restritas; a memória
+  relevante é anexada às consultas enviadas ao Gemini. Apagar a memória remove o arquivo lógico (salva lista vazia).
+- **Voz**: botão **◉ FALAR** para gravar uma frase e enviá-la como pedido; requer `SpeechRecognition` e `pyaudio`.
+  Palavra de ativação opcional por `JARVIS_WAKE_WORD=1` (padrão desativado) e `JARVIS_WAKE_KEYWORD=jarvis`.
+  **Privacidade:** `recognize_google` envia cada áudio reconhecido — inclusive o áudio ambiente processado enquanto
+  a palavra de ativação está ligada — ao serviço de reconhecimento do Google. Desative a opção se isso não for aceitável.
 - **PC**: encerrar processos, listar consumo de RAM, minimizar janelas, cliques por coordenada ou imagem,
   brilho, volume, bateria, logs críticos do SO, travar a máquina, buscar arquivos, abrir URLs/aplicativos,
   capturar tela, atalhos e digitação.
-- **Controle de tela**: a ferramenta `control_screen` opera a interface como uma pessoa: captura a tela, o Gemini (visão)
-  decide uma ação por vez (clicar, duplo clique, botão direito, mover, digitar, atalhos, rolar, esperar) e o `pyautogui`
-  executa, repetindo até concluir, falhar ou atingir o limite de passos. Um círculo vermelho marca o último clique na
-  imagem enviada ao modelo, a janela do JARVIS se minimiza durante a tarefa e o histórico de ações é realimentado.
+- **Controle de tela**: `control_screen` opera a interface usando visão, mouse e teclado, com histórico,
+  limite de passos, parada de emergência e confirmação por ação na versão `jarvis_plus.py`.
 - **Casa inteligente**: ligar/desligar, brilho de luzes, temperatura de climatizadores, leitura de
-  sensores, listagem de entidades e chamada genérica de qualquer serviço do Home Assistant.
-- **Segurança**: ações sensíveis (encerrar processos, travar, teclado, abrir aplicativos, controlar a tela, fechaduras,
-  alarmes, portões) pedem autorização por diálogo; serviços administrativos do Home Assistant são bloqueados.
-- **Configuração no app**: botão **⚙ CONFIG** (ou `/config`) para editar chave do Gemini, modelos, Home Assistant e opções
-  sem mexer em arquivos; grava em `jarvis.env`/`~/.jarvis/config.env` (permissão 600) e aplica na hora. No primeiro uso,
-  sem chave configurada, a janela abre sozinha.
-- **Painéis de acompanhamento**: atividade das ferramentas em tempo real (executando, ok, falhou, negada) e rodapé com
-  modelo em uso, opções ligadas e latência da última resposta.
-- **Casa já conhecida**: ao conectar ao Home Assistant, a lista de entidades controláveis (luzes, tomadas, climatizadores,
-  cortinas, cenas etc.) é entregue ao modelo, que passa a usar os `entity_id` corretos sem precisar listá-los a cada pedido.
-- **Microfone** (opcional): botão **◉ FALAR** grava uma frase e a envia como pedido. Requer `SpeechRecognition` e `pyaudio`.
-  **Atenção: o áudio é enviado ao serviço de reconhecimento de voz do Google** (`recognize_google`); não use para assuntos sigilosos.
-- **Extras**: voz opcional (`pyttsx3`), histórico de comandos (↑/↓), botões de ação rápida, log persistente em
-  `~/.jarvis/jarvis.log` e migração automática de modelo se o configurado for descontinuado.
+  sensores, listagem de entidades e chamada genérica de serviços do Home Assistant.
+- **Segurança reforçada** (`jarvis_plus.py`): confirmações de ações sensíveis não podem ser desligadas por configuração;
+  cliques e minimização também pedem autorização, e o controle de tela pede confirmação a cada etapa. A autorização
+  não torna a automação infalível: acompanhe a execução e use `/parar` ou o botão **PARAR TELA** para abortar.
+- **Configuração no app**: botão **⚙ CONFIG** (ou `/config`) para editar credenciais e modelos; configurações são
+  gravadas em `jarvis.env`/`~/.jarvis/config.env` com permissão 600.
+- **Extras**: voz de resposta opcional (`pyttsx3`), histórico de comandos (↑/↓), botões de ação rápida e log em
+  `~/.jarvis/jarvis.log`.
 
 ## Instalação
 
-Atalho: `./iniciar.sh` (Linux/macOS) ou `iniciar.bat` (Windows, duplo clique) criam o ambiente virtual, instalam as
-dependências, copiam `jarvis.env.example` para `jarvis.env` e iniciam o programa. Passo a passo manual:
+Use `./iniciar.sh` (Linux/macOS) ou `iniciar.bat` (Windows). Eles criam o ambiente virtual, instalam dependências,
+criam `jarvis.env` a partir do exemplo e iniciam `jarvis_plus.py`. Passo a passo manual:
 
 ```bash
 git clone <url-do-seu-repositorio>
@@ -47,7 +47,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp jarvis.env.example jarvis.env  # preencha GEMINI_API_KEY e as credenciais do Home Assistant
-python jarvis.py
+python jarvis_plus.py
 ```
 
 No Linux, instale também o Tk do sistema (`sudo apt install python3-tk`). Para brilho/volume/travar a tela
@@ -61,34 +61,30 @@ Ordem de prioridade: variáveis de ambiente, `jarvis.env` ao lado do script, `ja
 | Variável | Descrição |
 | --- | --- |
 | `GEMINI_API_KEY` | Chave da API do Google AI Studio |
-| `GEMINI_MODEL` | Modelo (padrão `gemini-1.5-pro`; se não existir mais, o JARVIS escolhe outro automaticamente) |
+| `GEMINI_MODEL` | Modelo Gemini do chat |
 | `HOME_ASSISTANT_URL` | URL da instância, ex.: `http://homeassistant.local:8123` |
 | `HOME_ASSISTANT_TOKEN` | Token de acesso de longa duração |
-| `JARVIS_VOZ` | `1` liga a voz (requer `pyttsx3`) |
-| `JARVIS_CONFIRMAR` | `0` desativa os diálogos de autorização (não recomendado) |
-| `GEMINI_MODEL_TELA` | Modelo de visão só para o controle de tela (vazio = o mesmo do chat) |
-| `JARVIS_TELA_CONFIRMAR_PASSOS` | `1` pede autorização a cada ação do controle de tela (padrão `0`: uma autorização por tarefa) |
-| `JARVIS_TELA_MINIMIZAR` | `0` mantém a janela do JARVIS visível durante o controle de tela (padrão `1`) |
+| `JARVIS_VOZ` | `1` liga a síntese de voz (requer `pyttsx3`) |
+| `JARVIS_WAKE_WORD` | `1` liga a escuta contínua opcional da palavra de ativação; padrão `0` |
+| `JARVIS_WAKE_KEYWORD` | Palavra de ativação (padrão `jarvis`) |
+| `JARVIS_CONFIRMAR` | A extensão `jarvis_plus.py` mantém confirmação ativa independentemente deste valor |
+| `GEMINI_MODEL_TELA` | Modelo de visão do controle de tela (vazio = o mesmo do chat) |
 
 ## Uso
 
-Digite pedidos em linguagem natural: "feche o Chrome", "deixe a luz da sala a 30%", "como está a temperatura
-da casa?", "quais arquivos PDF recentes eu tenho em Documentos?". Comandos locais: `/limpar`, `/reset`, `/parar`, `/config`, `/ajuda`.
+Comandos: `/limpar`, `/reset`, `/parar`, `/config`, `/ajuda`, além dos comandos de memória `/lembrar texto`,
+`/memoria`, `/esquecer N` e `/esquecer tudo`. Digite pedidos normalmente. A memória só guarda itens que forem
+adicionados explicitamente; ela é enviada ao Gemini junto com pedidos comuns, portanto não salve segredos.
 
-O campo de mensagem fica na base da coluna central ("Ordene, Senhor..."); Enter ou **TRANSMITIR** envia. A janela se ajusta
-à resolução da tela (cabe em 1366x768; a conta de tamanho é testada, o visual não) e **F11** alterna tela cheia.
+Para ativar a palavra de ativação, configure `JARVIS_WAKE_WORD=1` no ambiente antes de iniciar. Após detectar
+"Jarvis", o assistente abre a escuta de uma frase e encaminha a transcrição como pedido. A escuta contínua exige
+microfone e internet, consome recursos e envia o áudio ao Google para reconhecimento; o estado padrão é desligado.
 
-### Controle de tela
+## Controle de tela
 
-Exemplos: "abra o Bloco de Notas e digite a lista de compras", "no navegador, abra o site do meu banco e me diga o saldo"
-(este último será recusado: o agente não digita senhas). Cada tarefa pede uma autorização por diálogo.
-
-Para **abortar** a qualquer momento: mova o mouse para o canto superior esquerdo da tela, digite `/parar` ou clique em
-**PARAR TELA**. O agente também desiste sozinho após 3 repetições idênticas e no limite de passos (padrão 15, máximo 40).
-
-Boas práticas: dê objetivos curtos e autocontidos, deixe a tela destravada e sem notificações sobrepostas, e acompanhe
-a execução pelo console. O texto exibido na tela é tratado como dado, não como instrução, mas isso é uma mitigação e
-não uma garantia contra injeção de prompt em páginas hostis; evite usar o controle de tela em sites não confiáveis.
+Dê objetivos curtos e autocontidos, acompanhe o console e use `/parar` ou **PARAR TELA** para abortar.
+O modelo de visão pode errar coordenadas, e conteúdo de páginas hostis ainda pode tentar induzir ações; evite
+sites não confiáveis e não use o agente para senhas, pagamentos ou dados sensíveis.
 
 ## Testes
 
@@ -96,19 +92,15 @@ não uma garantia contra injeção de prompt em páginas hostis; evite usar o co
 python -m unittest discover -s tests -v
 ```
 
-Os testes rodam sem interface gráfica, sem rede e sem chave Gemini (usam um servidor Home Assistant falso e widgets
-falsos). Eles garantem que o código de desenho e a construção da janela executam sem erros, mas **não** validam a
-aparência nem chamadas reais ao Gemini; esses pontos precisam ser conferidos manualmente.
+Os testes do projeto rodam sem interface gráfica, rede externa ou chave Gemini; chamadas reais de voz, aparência
+da interface e compatibilidade com cada ambiente ainda precisam ser validadas manualmente.
 
 ## Limitações conhecidas
 
 - Brilho por WMI funciona em notebooks; monitores externos costumam não suportar.
-- No Windows o volume é ajustado por teclas de mídia (passos de 2%), então o valor é aproximado.
-- `type_text` aceita apenas ASCII (limitação do `pyautogui`).
-- Em Wayland, automação de cliques e teclado pode não funcionar.
-- O controle de tela captura apenas o monitor principal, não enxerga janelas elevadas/UAC nem telas de bloqueio, e a
-  precisão dos cliques depende do modelo de visão (cliques errados são possíveis; por isso há marcador, histórico e parada).
-- Texto com acentos no controle de tela usa a área de transferência (`pip install pyperclip`; no Linux requer `xclip` ou `xsel`).
+- No Windows o volume é aproximado; em Wayland a automação de mouse/teclado pode não funcionar.
+- O controle de tela não enxerga janelas elevadas/UAC nem telas de bloqueio; cliques incorretos são possíveis.
+- A palavra de ativação usa reconhecimento remoto do Google, não processamento local.
 
 ## Licença
 
