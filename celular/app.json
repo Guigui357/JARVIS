@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "JARVIS",
+    "slug": "jarvis-movel",
+    "version": "4.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./icon.png",
+    "ios": {
+      "bundleIdentifier": "com.guigui357.jarvismovel",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Conectar ao modelo configurado na rede local.",
+        "NSFaceIDUsageDescription": "Autorizar a leitura de uma resposta privada."
+      }
+    },
+    "android": {
+      "package": "com.guigui357.jarvismovel",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Autorizar a leitura de uma resposta privada."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Procurar horários livres no aparelho. O JARVIS não altera a agenda.",
+          "remindersPermission": false
+        }
+      ]
+    ]
+  }
+}
