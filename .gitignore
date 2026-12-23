@@ -1,0 +1,13 @@
+jarvis.env
+.env
+.venv/
+__pycache__/
+*.pyc
+perfis.json
+*.ics
+.ruff_cache/
+node_modules/
+.expo/
+*.mobileprovision
+*.p12
+*.jks

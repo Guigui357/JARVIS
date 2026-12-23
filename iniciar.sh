@@ -27,4 +27,5 @@ python -m pip install --quiet -r requirements.txt
 
 [ -f jarvis.env ] || cp jarvis.env.example jarvis.env
 
+if [[ "${1:-}" == "--preparar" ]]; then exit 0; fi
 exec python jarvis.py

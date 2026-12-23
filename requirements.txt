@@ -4,11 +4,19 @@ requests>=2.31.0
 pyautogui>=0.9.54
 pillow>=10.0.0
 google-generativeai>=0.8.0
-
-pyperclip>=1.8.2  # digitar texto com acentos no controle de tela
-
-# Opcionais:
-# SpeechRecognition  # botão FALAR (entrada de voz; envia o áudio ao Google)
-# pyaudio           # captura do microfone para o SpeechRecognition
-# opencv-python   # localizar imagens na tela com tolerância (confidence)
-# pyttsx3         # voz do J.A.R.V.I.S. (interruptor VOZ)
+pyperclip>=1.8.2
+numpy>=1.24
+miniaudio>=1.61
+sherpa-onnx>=1.12.20
+pyttsx3>=2.90
+icalendar>=6.1
+recurring-ical-events>=3.3
+feedparser>=6.0
+# opencv-python é opcional para o controle da tela.
+pydantic>=2.8,<3
+httpx>=0.27,<1
+python-dotenv>=1.0
+cryptography>=43
+pypdf>=6.0
+piper-tts==1.9.2
+opencv-python-headless>=4.10

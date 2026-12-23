@@ -181,7 +181,7 @@ class TestUtilitarios(unittest.TestCase):
         self.assertIsNone(jarvis.escolher_modelo_alternativo(["models/gemini-embedding-001", "models/outro"]))
         self.assertIsNone(jarvis.escolher_modelo_alternativo([]))
 
-    @unittest.skipIf(jarvis.pyttsx3 is not None, "pyttsx3 instalado: teste de ausência não se aplica")
+    @unittest.skipIf(jarvis.pyttsx3 is not None or importlib.util.find_spec("piper_tts") is not None, "pyttsx3 instalado: teste de ausência não se aplica")
     def test_voz_sem_pyttsx3(self):
         voz = jarvis.Voz(ativa=True)
         self.assertFalse(voz.disponivel)
@@ -955,6 +955,11 @@ class TestJanelaCompleta(unittest.TestCase):
             self.addCleanup(setattr, jarvis, nome, getattr(jarvis, nome))
         jarvis.ctk = UniversoFalso()
         jarvis.tk = UniversoFalso()
+        base=jarvis.Path(self.pasta.name)
+        isolado=mock.patch.multiple(jarvis, DATA=base, DB=base/"memory.sqlite",
+                                    folder=base/"arquivos", cipher=None)
+        isolado.start()
+        self.addCleanup(isolado.stop)
         jarvis.DIR_DADOS = self.pasta.name
         jarvis.ARQUIVO_LOG = os.path.join(self.pasta.name, "teste.log")
         jarvis.GEMINI_API_KEY = "COLE_SUA_CHAVE_GEMINI_AQUI"
@@ -1122,7 +1127,8 @@ class TestJanelaCompleta(unittest.TestCase):
         self.assertIn(("fala", ("ligar a luz da sala",)), eventos)
         self.app._ev_mic(True)
         self.app._ev_mic(False)
-        self.app._ev_fala("ligar a luz da sala")
+        with mock.patch.object(jarvis.messagebox,"askyesno",return_value=True):
+            self.app._ev_fala("ligar a luz da sala")
         self.assertTrue(self.app.ocupado)
         self.assertEqual(self.app.historico_comandos[-1], "ligar a luz da sala")
 
@@ -1130,7 +1136,7 @@ class TestJanelaCompleta(unittest.TestCase):
         self.app.mic = types.SimpleNamespace(disponivel=False, ouvir_async=lambda cb: self.fail("não deveria gravar"))
         self.app.console.inseridos.clear()
         self.app._ouvir()
-        self.assertTrue(any("SpeechRecognition" in t for t, _ in self.app.console.inseridos))
+        self.assertTrue(any("Voz local" in t for t, _ in self.app.console.inseridos))
         self.app.mic = types.SimpleNamespace(disponivel=True, ouvir_async=lambda cb: self.fail("não deveria gravar"))
         self.app.ocupado = True
         self.app._ouvir()
@@ -1288,86 +1294,62 @@ class TestConfiguracaoPersistente(unittest.TestCase):
         self.assertEqual(jarvis.caminho_configuracao_gravavel(), os.path.join(os.path.dirname(falso_arquivo), "jarvis.env"))
 
 
-class SRFalso:
-    class WaitTimeoutError(Exception):
-        pass
-
-    class UnknownValueError(Exception):
-        pass
-
-    class RequestError(Exception):
-        pass
-
-    comportamento = "ok"
-
-    class Microphone:
-        def __init__(self):
-            if SRFalso.comportamento == "sem-pyaudio":
-                raise AttributeError("Could not find PyAudio")
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    class Recognizer:
-        def adjust_for_ambient_noise(self, fonte, duration=0):
-            pass
-
-        def listen(self, fonte, timeout=None, phrase_time_limit=None):
-            if SRFalso.comportamento == "timeout":
-                raise SRFalso.WaitTimeoutError()
-            return "audio"
-
-        def recognize_google(self, audio, language=None):
-            if SRFalso.comportamento == "desconhecido":
-                raise SRFalso.UnknownValueError()
-            if SRFalso.comportamento == "servico":
-                raise SRFalso.RequestError("sem rede")
-            self.idioma = language
-            return "abrir o bloco de notas"
-
-
-class TestMicrofone(unittest.TestCase):
+class TestVozLocal(unittest.TestCase):
     def setUp(self):
-        self.addCleanup(setattr, jarvis, "sr", jarvis.sr)
-        jarvis.sr = SRFalso
-        SRFalso.comportamento = "ok"
-        self.logs = []
-        self.mic = jarvis.Microfone(lambda tipo, *args: self.logs.append((tipo, args)))
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.motor=jarvis.VozLocal(self.tmp.name)
+        self.a=self.motor.normalizar([1.,0.,0.])
+        self.b=self.motor.normalizar([0.,1.,0.])
 
-    def _ouvir(self):
-        resultado = []
-        pronto = threading.Event()
+    def test_cadastro_e_exclusao(self):
+        self.motor.cadastrar("Ana",[self.a]*3)
+        self.motor.cadastrar("Gui",[self.b]*3)
+        self.assertEqual(jarvis.VozLocal(self.tmp.name).comparar(self.b)[0],"Gui")
+        self.motor.salvar("Gui",None)
+        self.assertIsNone(self.motor.comparar(self.b)[0])
 
-        def terminar(texto):
-            resultado.append(texto)
-            pronto.set()
+    def test_ambiguo(self):
+        self.motor.salvar("A",self.a)
+        self.motor.salvar("B",self.b)
+        self.assertIsNone(self.motor.comparar(self.motor.normalizar([1,1,0]))[0])
 
-        self.mic.ouvir_async(terminar)
-        self.assertTrue(pronto.wait(5), "o callback não foi chamado")
-        return resultado[0]
+    def test_divergente(self):
+        with self.assertRaises(ValueError):
+            self.motor.cadastrar("Teste",[self.a,self.b,self.a])
 
-    def test_reconhece_fala(self):
-        self.assertEqual(self._ouvir(), "abrir o bloco de notas")
+    def test_silencio(self):
+        with self.assertRaises(ValueError):
+            self.motor.vetor(bytes(64000))
 
-    def test_falhas_viram_logs_e_texto_nulo(self):
-        for comportamento, origem in (("timeout", "ALERTA"), ("desconhecido", "ALERTA"),
-                                      ("servico", "ERRO"), ("sem-pyaudio", "ERRO")):
-            self.logs.clear()
-            SRFalso.comportamento = comportamento
-            self.assertIsNone(self._ouvir(), comportamento)
-            self.assertIn(origem, [args[0] for tipo, args in self.logs if tipo == "log"], comportamento)
-        self.assertFalse(self.mic._ocupado.locked())
+    def test_desconhecido_nao_transcreve(self):
+        mic=jarvis.Microfone(lambda *a:None)
+        mic.disponivel=True
+        mic.local=mock.Mock()
+        mic.local.comparar.return_value=(None,.3)
+        fim=threading.Event()
+        resultado=[]
+        with mock.patch.object(jarvis,"capturar",return_value=bytes(32000)):
+            mic.ouvir_async(lambda t:(resultado.append(t),fim.set()))
+            self.assertTrue(fim.wait(3))
+        self.assertEqual(resultado,[None])
+        mic.local.transcrever.assert_not_called()
 
-    def test_indisponivel(self):
-        jarvis.sr = None
-        mic = jarvis.Microfone(lambda *a: None)
-        self.assertFalse(mic.disponivel)
-        recebido = []
-        mic.ouvir_async(recebido.append)
-        self.assertEqual(recebido, [None])
+    def test_agenda(self):
+        p=jarvis.Path(self.tmp.name)/"exemplo.ics"
+        p.write_text("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:abc\nDTSTART:20260102T150000\n"
+                     "RRULE:FREQ=DAILY;COUNT=3\nSUMMARY:Estudar\nEND:VEVENT\nEND:VCALENDAR\n")
+        self.assertIn("Estudar",jarvis.agenda(p,jarvis.datetime(2026,1,3)))
+        self.assertNotIn("Estudar",jarvis.agenda(p,jarvis.datetime(2026,1,6)))
+
+    def test_imap_somente_leitura(self):
+        with mock.patch.object(jarvis.imaplib,"IMAP4_SSL") as servidor:
+            cx=servidor.return_value.__enter__.return_value
+            cx.select.return_value=("OK",[])
+            cx.uid.side_effect=[("OK",[b"4"]),("OK",[(b"4",b"Subject: Teste\r\n\r\n")])]
+            self.assertIn("Teste",jarvis.correio("teste","conta","falsa"))
+            cx.select.assert_called_once_with("INBOX",readonly=True)
+            self.assertIn("BODY.PEEK",cx.uid.call_args.args[-1])
 
 
 class TestContextoDaCasa(unittest.TestCase):
@@ -1536,6 +1518,24 @@ class TestLancadores(unittest.TestCase):
         if shutil.which("bash"):
             resultado = subprocess.run(["bash", "-n", sh], capture_output=True, text=True)
             self.assertEqual(resultado.returncode, 0, resultado.stderr)
+
+
+class TestCartoesHUD(unittest.TestCase):
+    def test_historico_limitado(self):
+        reator, itens = _instancia_falsa(jarvis.ArcReactor, 630, 330)
+        reator._iniciar_estado()
+        for i in range(10):
+            reator.destacar(str(i), "Mensagem longa " * 20)
+        self.assertEqual(len(reator.cartoes), 5)
+        reator._desenhar()
+        self.assertEqual(sum(tipo == "create_rectangle" for tipo, _, _ in itens), 5)
+        reator.set_state("listening")
+        reator._desenhar()
+        self.assertFalse(any(tipo == "create_rectangle" for tipo, _, _ in itens))
+
+    def test_sensor_inacessivel(self):
+        with mock.patch.object(jarvis.psutil, "sensors_battery", side_effect=FileNotFoundError, create=True):
+            self.assertIsNone(jarvis.ler_bateria())
 
 
 if __name__ == "__main__":
